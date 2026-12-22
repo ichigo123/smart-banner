@@ -1,0 +1,76 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>智能会标</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#193b36;background:#f3f6f5;font:15px/1.6 system-ui,sans-serif}header,nav,main{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{background:#123d36;color:white;padding:18px 4%}a{color:inherit}b{font-size:21px;margin-right:auto}main{padding:2vw;align-items:stretch}aside{background:white;width:280px;border-radius:18px;padding:20px}label{display:block;margin:12px 0}input,select,button,.open{font:inherit;border:1px solid #cddad6;border-radius:9px;background:white;color:inherit;padding:8px;width:100%}button,.open{cursor:pointer}button:hover{border-color:#049776}.open,#save{background:#087963;color:white;text-align:center}input[type=color]{height:40px}input{accent-color:#087963}section{min-width:0;flex:1}nav button{width:auto}article{background:#202d32;min-height:420px;max-height:74vh;overflow:auto;border-radius:14px;color:#d3e7e1;display:grid;align-items:center;text-align:center;margin-top:16px}canvas{display:block;touch-action:none;cursor:crosshair}small{opacity:.8}[hidden]{display:none}@media(max-width:740px){aside,section{width:100%;flex:auto}article{min-height:190px}section{order:-1}}
+</style>
+<header><b>智能会标</b><small>网页版 · 爱吃狗</small><a href="toolbox.html">工具箱</a></header>
+<main><aside><label class="open">打开照片<input id="file" type="file" accept="image/*" hidden></label>
+<label>会标文字<input id="title" maxlength="120" placeholder="输入新文字"></label>
+<label>字体<select id="face"><option>黑体</option><option>微软雅黑</option><option>宋体</option><option>楷体</option><option>sans-serif</option></select></label>
+<label>字号比例<input type="range" id="size" min="30" max="110" value="78"></label>
+<label>辉光<input type="range" id="light" min="0" max="25" value="8"></label>
+<label>灯色<input id="ink" type="color" value="#ff3728"></label><label>底色<input id="bg" type="color" value="#271c20"></label>
+<label>导出格式<select id="format"><option>PNG</option><option>JPG</option></select></label><button id="save">保存图片</button></aside>
+<section><nav><button id="auto">定位红字</button><button id="minus">缩小</button><button id="plus">放大</button><button id="fit">适应窗口</button><button id="compare">查看原图</button></nav>
+<article id="stage"><p id="empty">将照片拖到这里，或点击「打开照片」</p><canvas hidden></canvas></article>
+<p id="status" role="status">在照片上拖框选择整行文字。滚轮可缩放，导出保留原图尺寸。</p><small>仅在本机处理。请使用有权编辑的图片，发布时标注修改情况。</small></section></main>
+<script>
+const $=id=>document.getElementById(id), c=document.querySelector('canvas'), ctx=c.getContext('2d'),msg=s=>$('status').textContent=s
+let img,box,start,zoom=1,original=false
+function draw(clean=false){
+ if(!img)return
+ ctx.drawImage(img,0,0)
+ if(!box||original&&!clean)return
+ const [x,y,w,h]=box,t=$('title').value.trim()
+ ctx.save()
+ if(t){
+ ctx.fillStyle=$('bg').value;ctx.fillRect(x,y,w,h);ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip()
+ ctx.font='bold '+h*$('size').value/100+'px "'+$('face').value+'",sans-serif'
+ ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor=ctx.fillStyle=$('ink').value
+ ctx.shadowBlur=h*$('light').value/100;ctx.fillText(t,x+w/2,y+h/2,w*.96)
+ }
+ ctx.restore()
+ if(!clean){ctx.strokeStyle='#52ffcc';ctx.lineWidth=2*c.width/c.clientWidth;ctx.strokeRect(x,y,w,h)}
+}
+function scale(n){zoom=Math.min(8,Math.max(.3,n));c.style.width=zoom*100+'%';draw()}
+function detect(){
+ if(!img)return
+ original=false;$('compare').textContent='查看原图'
+ const a=document.createElement('canvas'),k=Math.min(1,1100/img.width)
+ a.width=Math.ceil(img.width*k);a.height=Math.ceil(img.height*k)
+ const g=a.getContext('2d');g.drawImage(img,0,0,a.width,a.height)
+ const d=g.getImageData(0,0,a.width,a.height).data,rows=[],red=i=>d[i]>108&&d[i]>1.6*d[i+1]&&d[i]>1.5*d[i+2]
+ let best=0,peak=0
+ for(let y=0;y<a.height;y++){let xs=[];for(let x=0;x<a.width;x++)if(red(4*(y*a.width+x)))xs.push(x)
+ rows.push(xs);if(xs.length>best){best=xs.length;peak=y}}
+ box=null
+ if(best<6){draw();return msg('未找到连续红字，请手动拖框。')}
+ let u=peak,v=peak
+ while(u&&rows[u-1].length>best*.09)u--
+ while(v+1<a.height&&rows[v+1].length>best*.09)v++
+ const xs=rows.slice(u,v+1).flat().sort((a,b)=>a-b),pad=Math.max(2,(v-u)*.25)
+ const l=Math.max(0,xs[Math.floor(xs.length*.01)]-pad),r=Math.min(a.width,xs[Math.floor(xs.length*.99)]+pad)
+ box=[l/k,Math.max(0,u-pad)/k,(r-l)/k,(Math.min(a.height,v+pad+1)-Math.max(0,u-pad))/k]
+ draw();msg('已估算红字范围。可重新拖框，输入文字预览。')
+}
+async function load(f){
+ if(!f)return
+ const a=new Image(),url=URL.createObjectURL(f)
+ try{a.src=url;await a.decode();if(a.width*a.height>48000000)throw Error();img=a;c.width=a.width;c.height=a.height;c.hidden=false;$('empty').hidden=true;box=null;$('title').value='';scale(1);detect()}
+ catch{msg('请使用可读取的 4800 万像素以内的图片。')}finally{URL.revokeObjectURL(url)}
+}
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''}
+window.ondragover=e=>e.preventDefault();window.ondrop=e=>{e.preventDefault();load(e.dataTransfer.files[0])}
+function point(e){let r=c.getBoundingClientRect();return [Math.max(0,Math.min(c.width,(e.clientX-r.left)*c.width/r.width)),Math.max(0,Math.min(c.height,(e.clientY-r.top)*c.height/r.height))]}
+c.onpointerdown=e=>{start=point(e);original=false;$('compare').textContent='查看原图';c.setPointerCapture(e.pointerId)}
+c.onpointermove=e=>{if(!start)return;let [a,b]=start,[x,y]=point(e);if(Math.abs(x-a)>3&&Math.abs(y-b)>3){box=[Math.min(x,a),Math.min(y,b),Math.abs(x-a),Math.abs(y-b)];draw();msg('已手动框选。导出时会隐藏辅助线。')}}
+c.onpointerup=c.onpointercancel=()=>start=null
+c.onwheel=e=>{e.preventDefault();scale(zoom*(e.deltaY<0?1.2:1/1.2))}
+$('plus').onclick=()=>scale(zoom*1.2);$('minus').onclick=()=>scale(zoom/1.2);$('fit').onclick=()=>scale(1);$('auto').onclick=detect
+$('compare').onclick=()=>{original=!original;$('compare').textContent=original?'返回预览':'查看原图';draw()}
+document.querySelector('aside').oninput=()=>{original=false;$('compare').textContent='查看原图';draw()}
+$('save').onclick=()=>{
+ if(!box||!$('title').value.trim())return msg('请先选择文字范围并输入会标。')
+ const jpg=$('format').value==='JPG';draw(true)
+ c.toBlob(b=>{if(!b)return msg('保存失败，请缩小原图。');let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='会标.'+(jpg?'jpg':'png');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)},jpg?'image/jpeg':'image/png',.96);draw()
+}
+</script></html>

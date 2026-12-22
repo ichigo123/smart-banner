@@ -1,0 +1,13 @@
+bin/
+obj/
+.vs/
+*.user
+*.exe
+*.pdf
+*.doc*
+*.jpg
+*.jpeg
+*.png
+*.zip
+.env*
+.DS_Store
